@@ -29,6 +29,17 @@ Open the console at `http://localhost:4200`; the service API is at `http://local
 
 **➡ [INCIDENT_RUNBOOK.md](INCIDENT_RUNBOOK.md)** has a reproducible incident demo (provider outage → fallback → recovery, with exact commands and expected metrics) and the manual prompt rollback procedure.
 
+## Upgrade an existing PostgreSQL volume
+
+PostgreSQL applies the [prompt registry migration](db/migrations/001_one_active_prompt.sql) automatically on first initialization. For an existing volume, run the first command from the repository root to mount the migration. Once PostgreSQL is ready, run the second command to apply it.
+
+```sh
+docker compose up -d postgres
+docker compose exec -T postgres psql -U llmops -d llmops -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/zz_001_one_active_prompt.sql
+```
+
+The migration keeps the newest active version per prompt name. When v1 and v2 have the same timestamp and are both active, it keeps v2. Existing prompt bodies and request logs are preserved. PostgreSQL then checks at transaction commit that each prompt name has at most one active version.
+
 ## Eval quality gate (CI)
 
 Every pull request runs the [`eval-gate`](.github/workflows/eval-gate.yml) workflow. Its job, `eval`, starts the stack, waits until the service and the gateway are ready, and runs the Golden Evals ([evals/golden.jsonl](evals/golden.jsonl), 11 cases) against `/chat`.

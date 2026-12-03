@@ -40,6 +40,24 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Check prompt activation
+        shell: bash
+        run: |
+          for version in v1 v2; do
+            curl -fsS -X POST "http://localhost:8080/prompts/$version/activate" |
+              jq -e --arg version "$version" '.version == $version and .active'
+            curl -fsS http://localhost:8080/prompts |
+              jq -e --arg version "$version" '[.[] | select(.name == "support-system" and .active) | .version] == [$version]'
+          done
+
+          if result=$(docker compose exec -T postgres psql -U llmops -d llmops \
+            -v ON_ERROR_STOP=1 -v VERBOSITY=verbose \
+            -c "UPDATE prompts SET active = true WHERE name = 'support-system'" 2>&1); then
+            echo "PostgreSQL accepted two active versions"
+            exit 1
+          fi
+          echo "$result" | grep -F '23P01'
+
       # поріг 10/11 — правило hw5: при N>10 поріг = ceil(0.85·N) = ceil(9.35) = 10.
       # запас рівно на один флейк; «зламаний промпт» валить 5 кейсів (6/11) і завжди пробиває.
       # розрахунок і причина — evals/README.md. змінюєш датасет — онови поріг і там, і тут.
